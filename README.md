@@ -94,16 +94,9 @@ sudo docker run -d \
 d0v0b/hentaiathome
 ```
 
-## Maintainer: upstream updates
+## Maintainer
 
-The daily **Check for new upstream version** workflow reads the public Nixpkgs package version as a discovery hint. It opens at most one issue per newer version. This signal can lag upstream; it is not a trusted binary checksum source. Nixpkgs currently packages the source archive, so its hash is not interchangeable with the binary ZIP hash.
-
-To publish an upstream update:
-
-1. Confirm the upstream release and obtain the official **binary** ZIP SHA-256 from the client dashboard.
-2. Open a pull request updating `release.json` with the stable version, checksum and `set_latest` choice.
-3. PR CI checks the metadata, builds all four architectures, and tests the launcher and native runtime without starting a live client. Merging a newer reviewed version into `master` runs verification again and then publishes to both registries. Initial creation of the manifest or a change only to the latest flag does not publish; a same-version checksum change or downgrade is rejected.
-4. For an intentional rebuild/first publication or one-time version override, the manual **Publish Docker image** workflow still accepts the version, checksum and latest switch. Its build is verified before pushing. Keep `release.json` current for version discovery.
+Use the manual **Publish Docker image** workflow with the upstream version and official SHA-256 for the binary ZIP. CI verifies the build and the launcher before publishing to both registries. Select the latest option only when ready to update both registries' stable tags. PR builds use the known 1.6.6 archive and do not publish.
 
 The initial GHCR package may need to be made public in GitHub Packages settings. The workflow uses `GITHUB_TOKEN`; no additional registry token is necessary for GHCR.
 

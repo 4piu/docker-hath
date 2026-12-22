@@ -5,14 +5,10 @@ on:
     paths:
       - Dockerfile
       - build/**
-      - release.json
       - compose.yaml
       - .env.example
       - .dockerignore
       - .github/workflows/**
-  push:
-    branches: [master]
-    paths: [release.json]
   workflow_dispatch:
     inputs:
       hath_version:
@@ -22,7 +18,7 @@ on:
       hath_sha256:
         type: string
         required: true
-        description: SHA-256 checksum of binary zip file
+        description: SHA-256 checksum of zip file
       set_latest:
         type: boolean
         description: Set this version as latest in both registries
@@ -31,50 +27,30 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: hath-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 env:
   PLATFORMS: linux/amd64,linux/arm/v7,linux/arm64/v8,linux/ppc64le
 
 jobs:
-  resolve:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.release.outputs.version }}
-      sha256: ${{ steps.release.outputs.sha256 }}
-      latest: ${{ steps.release.outputs.latest }}
-      publish: ${{ steps.release.outputs.publish }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Validate release metadata
-        id: release
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-          MANUAL_VERSION: ${{ inputs.hath_version }}
-          MANUAL_SHA256: ${{ inputs.hath_sha256 }}
-          MANUAL_LATEST: ${{ inputs.set_latest }}
-        run: python3 build/release.py resolve
-
   verify:
     name: Build without publishing
-    needs: resolve
-    if: github.event_name == 'pull_request' || needs.resolve.outputs.publish == 'true'
     runs-on: ubuntu-latest
     env:
-      HATH_VERSION: ${{ needs.resolve.outputs.version }}
-      HATH_SHA256: ${{ needs.resolve.outputs.sha256 }}
+      HATH_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.hath_version || '1.6.6' }}
+      HATH_SHA256: ${{ github.event_name == 'workflow_dispatch' && inputs.hath_sha256 || '55a47790072384cac3c218503c0296295530eeee2d5c82e52398eff5c7fbccb5' }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Test release rules
-        run: python3 -m unittest discover -s build -p 'test_release.py'
+      - name: Validate build inputs
+        run: |
+          if [[ ! "$HATH_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9._-]+)?$ ]] || [[ ${#HATH_VERSION} -gt 128 ]]; then
+            echo "Expected an upstream version such as 1.2.3."
+            exit 1
+          fi
+          if [[ ! "$HATH_SHA256" =~ ^[[:xdigit:]]{64}$ ]]; then
+            echo "Expected a 64-character SHA-256 checksum."
+            exit 1
+          fi
       - name: Validate Compose example
         run: HATH_PORT=12345 docker compose config --quiet
       - uses: docker/setup-qemu-action@v4
@@ -109,51 +85,68 @@ jobs:
 
   push_to_registry:
     name: Push image to Docker Hub and GHCR
-    needs: [resolve, verify]
-    if: needs.resolve.outputs.publish == 'true'
+    needs: verify
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
+      - name: Validate version and checksum
+        env:
+          VERSION: ${{ inputs.hath_version }}
+          CHECKSUM: ${{ inputs.hath_sha256 }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9._-]+)?$ ]]; then
+            echo "Expected an upstream version such as 1.2.3."
+            exit 1
+          fi
+          if [[ ! "$CHECKSUM" =~ ^[[:xdigit:]]{64}$ ]]; then
+            echo "Expected a 64-character SHA-256 checksum."
+            exit 1
+          fi
+
       - name: Check out the repo
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+
       - name: Log in to Docker Hub
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Log in to GHCR
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
           context: .
           build-args: |
-            HatH_VERSION=${{ needs.resolve.outputs.version }}
-            HatH_SHA256=${{ needs.resolve.outputs.sha256 }}
+            HatH_VERSION=${{ inputs.hath_version }}
+            HatH_SHA256=${{ inputs.hath_sha256 }}
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/hentaiathome:${{ needs.resolve.outputs.version }}
-            ghcr.io/${{ github.repository }}:${{ needs.resolve.outputs.version }}
-            ${{ needs.resolve.outputs.latest == 'true' && format('{0}/hentaiathome:latest', secrets.DOCKERHUB_USERNAME) || '' }}
-            ${{ needs.resolve.outputs.latest == 'true' && format('ghcr.io/{0}:latest', github.repository) || '' }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/hentaiathome:${{ inputs.hath_version }}
+            ghcr.io/${{ github.repository }}:${{ inputs.hath_version }}
+            ${{ inputs.set_latest && format('{0}/hentaiathome:latest', secrets.DOCKERHUB_USERNAME) || '' }}
+            ${{ inputs.set_latest && format('ghcr.io/{0}:latest', github.repository) || '' }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ needs.resolve.outputs.version }}
-          cache-from: |
-            type=gha,scope=hath-pr
-            type=gha,scope=hath-release
+            org.opencontainers.image.version=${{ inputs.hath_version }}
+          cache-from: type=gha,scope=hath-release
           cache-to: type=gha,mode=max,scope=hath-release
