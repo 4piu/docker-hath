@@ -6,6 +6,15 @@
 * linux/arm/v7
 * linux/ppc64le
 
+## Container registries
+
+- Docker Hub: `d0v0b/hentaiathome`
+- GitHub Container Registry (GHCR): `ghcr.io/4piu/docker-hath`
+
+The publish workflow builds the same multi-platform image for both registries. The upstream version (e.g. `1.6.6`) is always tagged; `latest` is updated only when selected. GHCR becomes available after the first successful publish and the package is made public if necessary.
+
+The deployment examples below use Docker Hub. To use GHCR, replace the image name with `ghcr.io/4piu/docker-hath` (or pin a specific version with `:1.6.6`).
+
 ## Deploy
 
 Replace `<HATH_PATH>` `<YOUR_CLIENT_ID>` `<YOUR_CLIENT_KEY>` `<PORT>` with your configurations.
@@ -48,15 +57,14 @@ d0v0b/hentaiathome
 
 ## Update
 
+Keep the same persistent mounts and any separate cache/download mounts when recreating the container. The client login is stored in `/hath/data/client_login` on the persistent storage. You do not need to remove the old image before pulling a new one.
+
 ```sh
 # Stop the container
 sudo docker stop hath
 
 # Delete the container
 sudo docker rm hath
-
-# Delete the old image
-sudo docker rmi d0v0b/hentaiathome
 
 # Pull the new image
 sudo docker pull d0v0b/hentaiathome
