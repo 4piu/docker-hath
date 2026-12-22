@@ -16,7 +16,9 @@ if [ -n "${CLIENT_ID:-}" ] || [ -n "${CLIENT_KEY:-}" ]; then
         trap 'rm -f "$tmp"' 0
         trap 'exit 1' HUP INT TERM
         printf '%s-%s' "$CLIENT_ID" "$CLIENT_KEY" > "$tmp"
-        chmod 600 "$tmp"
+        if ! chmod 600 "$tmp"; then
+            echo "Warning: could not restrict client_login permissions; protect it on the host." >&2
+        fi
         mv -f "$tmp" "$login_file"
     )
 elif [ ! -s "$login_file" ]; then

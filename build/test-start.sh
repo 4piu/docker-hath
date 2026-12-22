@@ -14,10 +14,9 @@ exit 23
 EOF
 chmod +x /tmp/hath-test-bin/java
 # Missing credentials must fail without invoking the test Java.
-if env -u CLIENT_ID -u CLIENT_KEY /root/start.sh; then
-    echo "Missing credentials unexpectedly succeeded" >&2
-    exit 1
-fi
+status=0
+env -u CLIENT_ID -u CLIENT_KEY /root/start.sh || status=$?
+test "$status" = 1
 # New credentials, literal characters, and exit status.
 status=0
 CLIENT_ID='123' CLIENT_KEY='test * key' /root/start.sh || status=$?
@@ -35,6 +34,23 @@ status=0
 env -u CLIENT_ID -u CLIENT_KEY /root/start.sh || status=$?
 test "$status" = 23
 test "$(stat -c '%a' /hath/data/client_login)" = 600
+# Simulate a volume that rejects chmod; both new and saved logins still work.
+cat > /tmp/hath-test-bin/chmod <<'EOF'
+#!/bin/sh
+if [ "$1" = 600 ]; then
+    exit 1
+fi
+exec /bin/chmod "$@"
+EOF
+/bin/chmod +x /tmp/hath-test-bin/chmod
+status=0
+CLIENT_ID='456' CLIENT_KEY='replacement' /root/start.sh || status=$?
+test "$status" = 23
+test "$(cat /hath/data/client_login)" = '456-replacement'
+status=0
+env -u CLIENT_ID -u CLIENT_KEY /root/start.sh || status=$?
+test "$status" = 23
+rm /tmp/hath-test-bin/chmod
 # The Java child replaces the shell, so SIGTERM reaches the same PID.
 env -u CLIENT_ID -u CLIENT_KEY TEST_SIGNAL=yes /root/start.sh &
 pid=$!
