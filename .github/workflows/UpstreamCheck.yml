@@ -1,0 +1,54 @@
+name: Check for new upstream version
+on:
+  schedule:
+    - cron: '23 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: hath-upstream-check
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check downstream version hint
+        id: candidate
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --max-time 30 \
+            https://raw.githubusercontent.com/NixOS/nixpkgs/nixos-unstable/pkgs/by-name/he/hentai-at-home/package.nix \
+            -o "$RUNNER_TEMP/hath-package.nix"
+          candidate="$(python3 build/release.py candidate "$RUNNER_TEMP/hath-package.nix")"
+          echo "version=$candidate" >> "$GITHUB_OUTPUT"
+      - name: Notify maintainers once per candidate version
+        if: steps.candidate.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.candidate.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="Upstream release candidate: $VERSION"
+          existing="$(gh issue list --state all --search "$title in:title" --json title --jq '.[].title')"
+          if grep -Fxq "$title" <<< "$existing"; then
+            echo "Candidate already reported."
+            exit 0
+          fi
+          cat > "$RUNNER_TEMP/hath-version-issue.md" <<EOF
+          Nixpkgs has updated its package to version $VERSION.
+
+          This is a discovery hint, not an authenticated upstream binary release feed. The Nixpkgs checksum is for a source ZIP and must not be used for the client binary.
+
+          1. Confirm the release and obtain the SHA-256 of the binary ZIP from the official client dashboard.
+          2. Open a PR updating version and sha256 in release.json, with set_latest set as desired.
+          3. After verification and merge, the publish workflow builds and pushes the reviewed version to both registries.
+
+          No credentials, automatic download-derived hash, or automatic release based on this issue are needed.
+          EOF
+          gh issue create --title "$title" --body-file "$RUNNER_TEMP/hath-version-issue.md"

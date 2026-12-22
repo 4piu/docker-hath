@@ -19,6 +19,16 @@ The deployment examples below use Docker Hub. To use GHCR, replace the image nam
 
 Replace `<HATH_PATH>` `<YOUR_CLIENT_ID>` `<YOUR_CLIENT_KEY>` `<PORT>` with your configurations.
 
+### Docker Compose
+
+Copy `.env.example` to `.env` and edit the port, persistent path and image. Supply both client credentials on the first run (or reuse the saved login). Keep `.env` private. If the saved login is already on the volume, both credential variables may be empty.
+
+```sh
+docker compose up -d
+```
+
+The container uses the existing `/hath` layout and a Java 17 LTS runtime. The launcher protects the login file on POSIX filesystems and runs Java directly so it receives Docker's stop signal. On filesystems that cannot enforce mode 0600, protect the file with host access controls.
+
 ### Run command below
 
 ```sh
@@ -83,6 +93,19 @@ sudo docker run -d \
 -v <HATH_PATH>:/hath \
 d0v0b/hentaiathome
 ```
+
+## Maintainer: upstream updates
+
+The daily **Check for new upstream version** workflow reads the public Nixpkgs package version as a discovery hint. It opens at most one issue per newer version. This signal can lag upstream; it is not a trusted binary checksum source. Nixpkgs currently packages the source archive, so its hash is not interchangeable with the binary ZIP hash.
+
+To publish an upstream update:
+
+1. Confirm the upstream release and obtain the official **binary** ZIP SHA-256 from the client dashboard.
+2. Open a pull request updating `release.json` with the stable version, checksum and `set_latest` choice.
+3. PR CI checks the metadata, builds all four architectures, and tests the launcher and native runtime without starting a live client. Merging a newer reviewed version into `master` runs verification again and then publishes to both registries. Initial creation of the manifest or a change only to the latest flag does not publish; a same-version checksum change or downgrade is rejected.
+4. For an intentional rebuild/first publication or one-time version override, the manual **Publish Docker image** workflow still accepts the version, checksum and latest switch. Its build is verified before pushing. Keep `release.json` current for version discovery.
+
+The initial GHCR package may need to be made public in GitHub Packages settings. The workflow uses `GITHUB_TOKEN`; no additional registry token is necessary for GHCR.
 
 ## Changelog
 2020/10/06 Graceful shutdown  
