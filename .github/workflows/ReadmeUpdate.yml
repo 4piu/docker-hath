@@ -3,9 +3,12 @@ on:
   release:
     types: [published]
   push:
-    braches: ['main']
+    branches: ['master']
     paths: ['README.md']
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   update_dockerhub_readme:
@@ -13,9 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repo
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
         with:
             fetch-depth: 1
+          persist-credentials: false
 
       - name: Dockerhub Readme
         uses: ms-jpq/sync-dockerhub-readme@v1
