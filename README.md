@@ -26,8 +26,12 @@ You need a HatH client ID, key, and configured TCP port, or an existing client d
 ```sh
 git clone https://github.com/4piu/docker-hath.git
 cd docker-hath
-cp .env.example .env
-# Edit .env before starting:
+(umask 077; set -C; cat .env.example > .env)
+```
+
+For a fresh setup, this creates a private `.env` on POSIX filesystems and refuses to overwrite an existing file. If `.env` already exists, reuse it and restrict access (for example, `chmod 600 .env` where supported). Edit the values before starting:
+
+```sh
 docker compose up -d
 ```
 
@@ -40,7 +44,7 @@ docker compose up -d
 
 ### Docker CLI
 
-Alternatively, prepare the same `.env` file for the credentials and replace the example port and host path with your own values:
+Alternatively, use the same `.env` file and replace the example port and host path with your own values. For compatibility with both Docker CLI and Compose, use plain `NAME=value` entries without surrounding quotes or inline comments; values requiring interpolation or escaping may need separate configuration.
 
 ```sh
 docker run -d --name hath --restart unless-stopped --stop-timeout 60 \
@@ -54,7 +58,7 @@ For GHCR, substitute `ghcr.io/4piu/docker-hath:latest` as the image. On hosts su
 
 ## Persistent data
 
-Mount your client directory at `/hath`. It holds the client's configuration, saved login (`data/client_login`), cache, downloads, logs and temporary files. Keep `.env` and the saved login private.
+Mount your client directory at `/hath`. It holds the client's configuration, saved login (`data/client_login`), cache, downloads, logs and temporary files. Restrict host access to `.env` and the mounted data directory before starting the client. Use filesystem permissions or share ACLs as appropriate, especially on mounts that do not enforce POSIX permissions.
 
 To store the cache or downloads separately, add bind mounts at `/hath/cache` and `/hath/download`. Preserve all existing mounts when upgrading. Never run two clients against the same data directory or with the same client identity.
 
