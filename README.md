@@ -1,10 +1,12 @@
 # Hentai@Home on Docker
 
-## Support platforms
-* linux/amd64
-* linux/arm64/v8
-* linux/arm/v7
-* linux/ppc64le
+## Supported platforms
+* `linux/amd64`
+* `linux/arm64/v8`
+* `linux/arm/v7`
+* `linux/riscv64` (experimental; CI smoke-tested under emulation, not on physical hardware)
+
+PowerPC (`linux/ppc64le`) support is discontinued for new image builds. Existing deployments can pin a previously published image by digest; a new publish of the same upstream version can replace its tag.
 
 ## Container registries
 
