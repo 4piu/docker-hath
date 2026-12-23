@@ -19,6 +19,16 @@ The deployment examples below use Docker Hub. To use GHCR, replace the image nam
 
 Replace `<HATH_PATH>` `<YOUR_CLIENT_ID>` `<YOUR_CLIENT_KEY>` `<PORT>` with your configurations.
 
+### Docker Compose
+
+Copy `.env.example` to `.env` and edit the port, persistent path and image. Supply both client credentials on the first run (or reuse the saved login). Keep `.env` private. If the saved login is already on the volume, both credential variables may be empty.
+
+```sh
+docker compose up -d
+```
+
+The container uses the existing `/hath` layout and a Java 17 LTS runtime. The launcher protects the login file on POSIX filesystems and runs Java directly so it receives Docker's stop signal. On filesystems that cannot enforce mode 0600, protect the file with host access controls.
+
 ### Run command below
 
 ```sh
@@ -83,6 +93,12 @@ sudo docker run -d \
 -v <HATH_PATH>:/hath \
 d0v0b/hentaiathome
 ```
+
+## Maintainer
+
+Use the manual **Publish Docker image** workflow with the upstream version and official SHA-256 for the binary ZIP. CI verifies the build and the launcher before publishing to both registries. Select the latest option only when ready to update both registries' stable tags. PR builds use the known 1.6.6 archive and do not publish.
+
+The initial GHCR package may need to be made public in GitHub Packages settings. The workflow uses `GITHUB_TOKEN`; no additional registry token is necessary for GHCR.
 
 ## Changelog
 2020/10/06 Graceful shutdown  

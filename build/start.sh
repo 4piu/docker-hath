@@ -1,22 +1,34 @@
 #!/bin/sh
+set -eu
 
-kill_jar() {
-  echo 'Received TERM'
-  pkill java
-  wait "$(ps -ef | pgrep java)"
-  echo 'Process finished'
-}
+login_file=/hath/data/client_login
 
-if [ $CLIENT_ID ] && [ $CLIENT_KEY ]; then
-    mkdir -p /hath/data/
-    echo -n "${CLIENT_ID}-${CLIENT_KEY}" > /hath/data/client_login
-else if [ ! -f /hath/data/client_login ]; then
-    echo "Please specify the CLIENT_ID and CLIENT_KEY, exiting..."
+if [ -n "${CLIENT_ID:-}" ] || [ -n "${CLIENT_KEY:-}" ]; then
+    if [ -z "${CLIENT_ID:-}" ] || [ -z "${CLIENT_KEY:-}" ]; then
+        echo "CLIENT_ID and CLIENT_KEY must both be set." >&2
+        exit 1
+    fi
+    mkdir -p /hath/data
+    # Limit permissions on credentials without changing the client's umask.
+    (
+        umask 077
+        tmp="$(mktemp /hath/data/.client_login.XXXXXX)"
+        trap 'rm -f "$tmp"' 0
+        trap 'exit 1' HUP INT TERM
+        printf '%s-%s' "$CLIENT_ID" "$CLIENT_KEY" > "$tmp"
+        if ! chmod 600 "$tmp"; then
+            echo "Warning: could not restrict client_login permissions; protect it on the host." >&2
+        fi
+        mv -f "$tmp" "$login_file"
+    )
+elif [ ! -s "$login_file" ]; then
+    echo "Please specify CLIENT_ID and CLIENT_KEY, or provide a saved client_login." >&2
     exit 1
+else
+    # Existing installations may use a filesystem that does not support chmod.
+    if ! chmod 600 "$login_file"; then
+        echo "Warning: could not restrict client_login permissions; protect it on the host." >&2
     fi
 fi
 
-trap 'kill_jar' TERM INT KILL
-java -jar HentaiAtHome.jar --cache-dir=/hath/cache --data-dir=/hath/data --download-dir=/hath/download --log-dir=/hath/log --temp-dir=/hath/temp &
-
-wait $!
+exec java -jar HentaiAtHome.jar --cache-dir=/hath/cache --data-dir=/hath/data --download-dir=/hath/download --log-dir=/hath/log --temp-dir=/hath/temp

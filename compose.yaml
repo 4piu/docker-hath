@@ -1,0 +1,12 @@
+services:
+  hath:
+    image: ${HATH_IMAGE:-d0v0b/hentaiathome:latest}
+    restart: unless-stopped
+    ports:
+      - "${HATH_PORT:?Set your configured client port}:${HATH_PORT:?Set your configured client port}/tcp"
+    volumes:
+      - "${HATH_PATH:-./hath}:/hath"
+    environment:
+      CLIENT_ID: "${CLIENT_ID:-}"
+      CLIENT_KEY: "${CLIENT_KEY:-}"
+    stop_grace_period: 60s
